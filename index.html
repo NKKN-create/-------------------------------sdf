@@ -11,7 +11,6 @@
     html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif; color: #1a1a1a; }
     #map { position: absolute; inset: 0; z-index: 1; }
 
-    /* ── Top bar ─────────────────────────────────────── */
     #top-bar {
       position: absolute; top: 12px; left: 12px; right: 12px;
       z-index: 1000; display: flex; gap: 8px; flex-wrap: wrap;
@@ -35,7 +34,6 @@
     .status-dot.sos { background: #EF5350; box-shadow: 0 0 0 3px rgba(239,83,80,0.4); animation: pulse 1s infinite; }
     @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
 
-    /* ── Bottom panel ────────────────────────────────── */
     #bottom-panel {
       position: absolute; bottom: 0; left: 0; right: 0;
       background: #fff; z-index: 1000;
@@ -230,9 +228,6 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { getDatabase, ref, get, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
-    // ═══════════════════════════════════════════════════════
-    // CONFIGURACIÓN
-    // ═══════════════════════════════════════════════════════
     const firebaseConfig = {
       apiKey: "AIzaSyB_3RDyidD-GEROzjx4-janaFfYTAGJKJQ",
       authDomain: "geon-abb5f.firebaseapp.com",
@@ -249,9 +244,6 @@
     const ZOOM = 13;
     const SHARE_HOURS = 24;
 
-    // ═══════════════════════════════════════════════════════
-    // INICIALIZACIÓN
-    // ═══════════════════════════════════════════════════════
     initializeApp(firebaseConfig);
     const db = getDatabase();
     const params = new URLSearchParams(location.search);
@@ -262,9 +254,6 @@
       attribution: '© OpenStreetMap contributors', maxZoom: 19,
     }).addTo(map);
 
-    // ═══════════════════════════════════════════════════════
-    // ESTADO
-    // ═══════════════════════════════════════════════════════
     let liveMarker = null;
     let liveUnsubscribe = null;
     let historyMarker = null;
@@ -276,9 +265,6 @@
     let hasCenteredLive = false;
     let lastLiveUpdate = 0;
 
-    // ═══════════════════════════════════════════════════════
-    // DOM
-    // ═══════════════════════════════════════════════════════
     const $ = (id) => document.getElementById(id);
     const els = {
       statusDot: $('status-dot'), statusLabel: $('status-label'),
@@ -293,9 +279,6 @@
       shareBanner: $('share-banner'), btnCenter: $('btn-center'),
     };
 
-    // ═══════════════════════════════════════════════════════
-    // UTILIDADES
-    // ═══════════════════════════════════════════════════════
     const pad2 = (n) => String(n).padStart(2, '0');
 
     function todayKey(d = new Date()) {
@@ -337,14 +320,12 @@
       });
     }
 
-    // ═══════════════════════════════════════════════════════
-    // VISTA EN VIVO
-    // ═══════════════════════════════════════════════════════
     function subscribeLive() {
       if (liveUnsubscribe) return;
       liveUnsubscribe = onValue(ref(db, `elders/${ELDER_ID}`), (snap) => {
         const data = snap.val();
         if (!data || !data.latitude) {
+          if (liveMarker) { liveMarker.remove(); liveMarker = null; }
           els.statusDot.className = 'status-dot offline';
           els.statusLabel.textContent = 'Sin señal';
           els.updatePill.style.display = 'flex';
@@ -380,9 +361,6 @@
       if (liveUnsubscribe) { liveUnsubscribe(); liveUnsubscribe = null; }
     }
 
-    // ═══════════════════════════════════════════════════════
-    // HISTORIAL
-    // ═══════════════════════════════════════════════════════
     function clearHistoryLayers() {
       historyLayers.forEach((l) => l.remove());
       historyLayers = [];
@@ -459,9 +437,6 @@
       }
     }
 
-    // ═══════════════════════════════════════════════════════
-    // COMPARTIR (24H)
-    // ═══════════════════════════════════════════════════════
     async function generateShare() {
       els.btnShare.disabled = true;
       els.btnShare.textContent = 'Generando…';
@@ -503,9 +478,6 @@
       document.body.appendChild(div);
     }
 
-    // ═══════════════════════════════════════════════════════
-    // EVENTOS UI
-    // ═══════════════════════════════════════════════════════
     function setupUI() {
       document.querySelectorAll('.tab').forEach((tab) => {
         tab.addEventListener('click', () => {
@@ -554,9 +526,7 @@
           document.execCommand('copy'); document.body.removeChild(ta);
         }
         $('btn-copy').textContent = '✓ Copiado';
-        setTimeout(() => {
-          $('btn-copy').innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Copiar enlace`;
-        }, 2000);
+        setTimeout(() => ($('btn-copy').textContent = 'Copiar enlace'), 2000);
       });
 
       $('btn-close-share').addEventListener('click', () => {
@@ -575,9 +545,6 @@
       }
     }, 30000);
 
-    // ═══════════════════════════════════════════════════════
-    // ARRANQUE
-    // ═══════════════════════════════════════════════════════
     (async function init() {
       if (shareToken) {
         const result = await validateShare();
