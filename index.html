@@ -11,6 +11,28 @@
     html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif; color: #1a1a1a; }
     #map { position: absolute; inset: 0; z-index: 1; }
 
+    /* Pantalla de Login */
+    #login-screen {
+      position: fixed; inset: 0; z-index: 3000;
+      background: #0F172A; display: flex; justify-content: center; align-items: center;
+    }
+    .login-box {
+      background: #1E293B; padding: 30px; border-radius: 16px;
+      width: 90%; max-width: 400px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    .login-box h1 { color: #fff; margin-bottom: 8px; font-size: 24px; }
+    .login-box p { color: #94A3B8; font-size: 14px; margin-bottom: 24px; }
+    .login-box input {
+      width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 8px;
+      border: 1px solid #334155; background: #0F172A; color: white; font-size: 15px;
+    }
+    .login-box button {
+      width: 100%; padding: 12px; border: none; border-radius: 8px;
+      background: #2563EB; color: white; font-weight: 700; font-size: 16px; cursor: pointer;
+    }
+    .login-box button:hover { background: #1D4ED8; }
+    #login-error { color: #EF5350; font-size: 13px; margin-bottom: 12px; display: none; }
+
     #top-bar {
       position: absolute; top: 12px; left: 12px; right: 12px;
       z-index: 1000; display: flex; gap: 8px; flex-wrap: wrap;
@@ -25,6 +47,11 @@
       pointer-events: auto; backdrop-filter: blur(8px);
     }
     .pill svg { opacity: 0.9; }
+    #btn-logout {
+      background: #EF5350; cursor: pointer; border: none;
+      padding: 8px 12px; border-radius: 10px; color: white;
+      font-size: 13px; font-weight: 600; display: none;
+    }
     .status-dot {
       width: 8px; height: 8px; border-radius: 50%;
       background: #4CAF50; display: inline-block;
@@ -139,20 +166,7 @@
     }
     #share-banner.active { display: block; }
 
-    #empty-live {
-      text-align: center; padding: 28px 0;
-      color: #64748B; font-size: 14px;
-    }
-
-    #error-screen {
-      position: fixed; inset: 0; z-index: 2000;
-      background: #0F172A; color: white;
-      display: flex; flex-direction: column;
-      justify-content: center; align-items: center;
-      padding: 32px; text-align: center;
-    }
-    #error-screen h1 { font-size: 22px; margin-bottom: 12px; font-weight: 700; }
-    #error-screen p { font-size: 14px; opacity: 0.8; max-width: 400px; line-height: 1.5; }
+    #empty-live { text-align: center; padding: 28px 0; color: #64748B; font-size: 14px; }
 
     @media (min-width: 900px) {
       #bottom-panel { max-width: 440px; left: 50%; transform: translateX(-50%); border-radius: 16px; margin-bottom: 16px; bottom: 0; }
@@ -162,6 +176,19 @@
   </style>
 </head>
 <body>
+  <!-- Pantalla de Login -->
+  <div id="login-screen">
+    <div class="login-box">
+      <h1>Family Track</h1>
+      <p>Acceso restringido al panel de control</p>
+      <div id="login-error">Correo o contraseña incorrectos</div>
+      <input type="email" id="login-email" placeholder="Correo electrónico" />
+      <input type="password" id="login-password" placeholder="Contraseña" />
+      <button id="btn-login">Ingresar</button>
+    </div>
+  </div>
+
+  <!-- Panel Principal -->
   <div id="map"></div>
 
   <div id="top-bar">
@@ -177,6 +204,7 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
       <span id="update-text">--</span>
     </div>
+    <button id="btn-logout">Salir</button>
   </div>
 
   <div id="share-banner"></div>
@@ -215,7 +243,7 @@
       <div class="share-actions">
         <button id="btn-copy">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-          Copiar enlace
+          Copiar
         </button>
         <button id="btn-close-share">×</button>
       </div>
@@ -227,6 +255,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { getDatabase, ref, get, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+    import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyB_3RDyidD-GEROzjx4-janaFfYTAGJKJQ",
@@ -246,14 +275,21 @@
 
     initializeApp(firebaseConfig);
     const db = getDatabase();
+    const auth = getAuth();
     const params = new URLSearchParams(location.search);
     const shareToken = params.get('share');
 
-    const map = L.map('map').setView(MAP_CENTER, ZOOM);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap contributors', maxZoom: 19,
-    }).addTo(map);
+    // Elementos DOM
+    const $ = (id) => document.getElementById(id);
+    const loginScreen = $('login-screen');
+    const btnLogin = $('btn-login');
+    const loginEmail = $('login-email');
+    const loginPassword = $('login-password');
+    const loginError = $('login-error');
+    const btnLogout = $('btn-logout');
 
+    // Mapa y Estado
+    let map = null;
     let liveMarker = null;
     let liveUnsubscribe = null;
     let historyMarker = null;
@@ -265,301 +301,318 @@
     let hasCenteredLive = false;
     let lastLiveUpdate = 0;
 
-    const $ = (id) => document.getElementById(id);
-    const els = {
-      statusDot: $('status-dot'), statusLabel: $('status-label'),
-      batteryPill: $('battery-pill'), batteryText: $('battery-text'),
-      updatePill: $('update-pill'), updateText: $('update-text'),
-      datePicker: $('date-picker'), timeSlider: $('time-slider'),
-      timeLabel: $('time-label'), historyStatus: $('history-status'),
-      liveView: $('live-view'), historyView: $('history-view'),
-      emptyLive: $('empty-live'),
-      btnShare: $('btn-share'), shareResult: $('share-result'),
-      shareUrl: $('share-url'), shareExpiry: $('share-expiry'),
-      shareBanner: $('share-banner'), btnCenter: $('btn-center'),
-    };
-
-    const pad2 = (n) => String(n).padStart(2, '0');
-
-    function todayKey(d = new Date()) {
-      return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
-    }
-    function slotToTime(slot) {
-      return `${pad2(Math.floor(slot * SLOT_MINUTES / 60))}:${pad2((slot * SLOT_MINUTES) % 60)}`;
-    }
-    function slotToKey(slot) {
-      return `${pad2(Math.floor(slot * SLOT_MINUTES / 60))}${pad2((slot * SLOT_MINUTES) % 60)}`;
-    }
-    function nowSlot() {
-      const n = new Date();
-      return Math.floor((n.getHours()*60 + n.getMinutes()) / SLOT_MINUTES);
-    }
-    function relTime(ts) {
-      if (!ts) return '—';
-      const diff = Math.floor((Date.now() - ts) / 1000);
-      if (diff < 60) return 'ahora';
-      if (diff < 3600) return `hace ${Math.floor(diff/60)} min`;
-      if (diff < 86400) return `hace ${Math.floor(diff/3600)} h`;
-      return `hace ${Math.floor(diff/86400)} d`;
-    }
-    function randomToken() {
-      if (crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '');
-      const arr = new Uint8Array(16);
-      crypto.getRandomValues(arr);
-      return Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-
-    function makeMarker(latlng, isSos) {
-      const color = isSos ? '#EF5350' : '#2563EB';
-      return L.marker(latlng, {
-        icon: L.divIcon({
-          className: '',
-          html: `<div style="background:${color};width:20px;height:20px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 3px ${color},0 2px 8px rgba(0,0,0,0.3);"></div>`,
-          iconSize: [20, 20], iconAnchor: [10, 10],
-        }),
-      });
-    }
-
-    function subscribeLive() {
-      if (liveUnsubscribe) return;
-      liveUnsubscribe = onValue(ref(db, `elders/${ELDER_ID}`), (snap) => {
-        const data = snap.val();
-        if (!data || !data.latitude) {
-          if (liveMarker) { liveMarker.remove(); liveMarker = null; }
-          els.statusDot.className = 'status-dot offline';
-          els.statusLabel.textContent = 'Sin señal';
-          els.updatePill.style.display = 'flex';
-          els.updateText.textContent = '—';
-          els.emptyLive.textContent = 'Esperando ubicación del dispositivo…';
-          els.emptyLive.style.display = 'block';
-          return;
-        }
-
-        const isSos = !!data.sos;
-        const latlng = [data.latitude, data.longitude];
-
-        if (liveMarker) liveMarker.remove();
-        liveMarker = makeMarker(latlng, isSos).addTo(map);
-
-        els.statusDot.className = 'status-dot' + (isSos ? ' sos' : '');
-        els.statusLabel.textContent = isSos ? 'Emergencia' : 'En línea';
-        els.batteryPill.style.display = 'flex';
-        els.batteryText.textContent = `${data.battery ?? '?'}%`;
-        els.updatePill.style.display = 'flex';
-        lastLiveUpdate = data.updatedAt || Date.now();
-        els.updateText.textContent = relTime(lastLiveUpdate);
-        els.emptyLive.style.display = 'none';
-
-        if (!hasCenteredLive || isSos) {
-          map.setView(latlng, 16);
-          hasCenteredLive = true;
-        }
-      });
-    }
-
-    function unsubscribeLive() {
-      if (liveUnsubscribe) { liveUnsubscribe(); liveUnsubscribe = null; }
-    }
-
-    function clearHistoryLayers() {
-      historyLayers.forEach((l) => l.remove());
-      historyLayers = [];
-      if (historyMarker) { historyMarker.remove(); historyMarker = null; }
-    }
-
-    async function loadHistory(dateKey) {
-      clearHistoryLayers();
-      els.historyStatus.textContent = 'Cargando…';
-      els.historyStatus.classList.remove('empty');
-
-      try {
-        const snap = await get(ref(db, `history/${ELDER_ID}/${dateKey}`));
-        historyData = snap.val() || {};
-      } catch (e) {
-        els.historyStatus.textContent = 'Error de conexión';
-        els.historyStatus.classList.add('empty');
-        return;
-      }
-
-      const entries = Object.entries(historyData).sort(([a], [b]) => a.localeCompare(b));
-
-      if (entries.length > 1) {
-        const points = entries.map(([, v]) => [v.lat, v.lng]);
-        historyLayers.push(L.polyline(points, {
-          color: '#2563EB', weight: 3, opacity: 0.5, dashArray: '6,6',
-        }).addTo(map));
-      }
-      entries.forEach(([, v]) => {
-        historyLayers.push(L.circleMarker([v.lat, v.lng], {
-          radius: 3, color: '#2563EB', fillColor: '#2563EB',
-          fillOpacity: 0.5, weight: 1,
-        }).addTo(map));
-      });
-
-      if (entries.length) {
-        const last = entries[entries.length - 1][1];
-        map.setView([last.lat, last.lng], 15);
-      } else {
-        map.setView(MAP_CENTER, ZOOM);
-      }
-      updateHistoryMarker();
-    }
-
-    function updateHistoryMarker() {
-      const timeStr = slotToTime(currentSlot);
-      els.timeLabel.textContent = timeStr;
-
-      if (historyMarker) { historyMarker.remove(); historyMarker = null; }
-
-      const point = historyData[slotToKey(currentSlot)];
-      if (point) {
-        historyMarker = makeMarker([point.lat, point.lng], false).addTo(map);
-        els.historyStatus.textContent = `Batería ${point.battery ?? '?'}%`;
-        els.historyStatus.classList.remove('empty');
-        map.panTo([point.lat, point.lng], { animate: true, duration: 0.4 });
-        return;
-      }
-
-      let found = null;
-      for (let s = currentSlot - 1; s >= 0; s--) {
-        const p = historyData[slotToKey(s)];
-        if (p) { found = { ...p, fromSlot: s }; break; }
-      }
-
-      if (found) {
-        historyMarker = L.marker([found.lat, found.lng], { opacity: 0.4 }).addTo(map);
-        els.historyStatus.textContent = `Sin datos · último: ${slotToTime(found.fromSlot)}`;
-        els.historyStatus.classList.add('empty');
-        map.panTo([found.lat, found.lng], { animate: true, duration: 0.4 });
-      } else {
-        els.historyStatus.textContent = 'Sin datos a esta hora';
-        els.historyStatus.classList.add('empty');
-      }
-    }
-
-    async function generateShare() {
-      els.btnShare.disabled = true;
-      els.btnShare.textContent = 'Generando…';
-      try {
-        const token = randomToken();
-        const expiresAt = Date.now() + SHARE_HOURS * 3600 * 1000;
-        await set(ref(db, `shares/${token}`), {
-          elderId: ELDER_ID, expiresAt, createdAt: Date.now(),
+    // LOGIN LOGIC
+    btnLogin.addEventListener('click', () => {
+      const email = loginEmail.value;
+      const pass = loginPassword.value;
+      btnLogin.textContent = 'Verificando...';
+      btnLogin.disabled = true;
+      
+      signInWithEmailAndPassword(auth, email, pass)
+        .then(() => {
+          loginError.style.display = 'none';
+          btnLogin.textContent = 'Ingresar';
+          btnLogin.disabled = false;
+        })
+        .catch((error) => {
+          loginError.style.display = 'block';
+          btnLogin.textContent = 'Ingresar';
+          btnLogin.disabled = false;
         });
-        const url = `${location.origin}${location.pathname}?share=${token}`;
-        els.shareUrl.textContent = url;
-        els.shareExpiry.textContent = `Expira: ${new Date(expiresAt).toLocaleString('es-PE')}`;
-        els.shareResult.classList.add('active');
-      } catch (e) {
-        alert('Error al generar el enlace: ' + e.message);
-      } finally {
-        els.btnShare.disabled = false;
-        els.btnShare.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg> Compartir enlace (24h)`;
+    });
+
+    btnLogout.addEventListener('click', () => {
+      signOut(auth);
+    });
+
+    // Detectar si ya está logueado o si es un enlace compartido
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        loginScreen.style.display = 'none';
+        btnLogout.style.display = 'block';
+        initApp();
+      } else {
+        if (shareToken) {
+          // Si hay token, dejamos pasar sin login (el token ya está validado en las reglas)
+          loginScreen.style.display = 'none';
+          btnLogout.style.display = 'none';
+          initApp();
+        } else {
+          loginScreen.style.display = 'flex';
+          btnLogout.style.display = 'none';
+        }
       }
-    }
+    });
 
-    async function validateShare() {
-      try {
-        const snap = await get(ref(db, `shares/${shareToken}`));
-        const data = snap.val();
-        if (!data) return { ok: false, reason: 'Este enlace ya no existe o fue eliminado.' };
-        if (data.expiresAt < Date.now()) return { ok: false, reason: 'Este enlace ha expirado.' };
-        const hoursLeft = Math.ceil((data.expiresAt - Date.now()) / 3600000);
-        return { ok: true, hoursLeft };
-      } catch (e) {
-        return { ok: false, reason: 'No se pudo verificar el enlace.' };
+    // APP LOGIC
+    function initApp() {
+      if (map) return; // Ya está iniciado
+      
+      map = L.map('map').setView(MAP_CENTER, ZOOM);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors', maxZoom: 19,
+      }).addTo(map);
+
+      const els = {
+        statusDot: $('status-dot'), statusLabel: $('status-label'),
+        batteryPill: $('battery-pill'), batteryText: $('battery-text'),
+        updatePill: $('update-pill'), updateText: $('update-text'),
+        datePicker: $('date-picker'), timeSlider: $('time-slider'),
+        timeLabel: $('time-label'), historyStatus: $('history-status'),
+        liveView: $('live-view'), historyView: $('history-view'),
+        emptyLive: $('empty-live'),
+        btnShare: $('btn-share'), shareResult: $('share-result'),
+        shareUrl: $('share-url'), shareExpiry: $('share-expiry'),
+        shareBanner: $('share-banner'), btnCenter: $('btn-center'),
+      };
+
+      const pad2 = (n) => String(n).padStart(2, '0');
+      function todayKey(d = new Date()) {
+        return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
       }
-    }
+      function slotToTime(slot) {
+        return `${pad2(Math.floor(slot * SLOT_MINUTES / 60))}:${pad2((slot * SLOT_MINUTES) % 60)}`;
+      }
+      function slotToKey(slot) {
+        return `${pad2(Math.floor(slot * SLOT_MINUTES / 60))}${pad2((slot * SLOT_MINUTES) % 60)}`;
+      }
+      function nowSlot() {
+        const n = new Date();
+        return Math.floor((n.getHours()*60 + n.getMinutes()) / SLOT_MINUTES);
+      }
+      function relTime(ts) {
+        if (!ts) return '—';
+        const diff = Math.floor((Date.now() - ts) / 1000);
+        if (diff < 60) return 'ahora';
+        if (diff < 3600) return `hace ${Math.floor(diff/60)} min`;
+        if (diff < 86400) return `hace ${Math.floor(diff/3600)} h`;
+        return `hace ${Math.floor(diff/86400)} d`;
+      }
+      function randomToken() {
+        if (crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '');
+        const arr = new Uint8Array(16);
+        crypto.getRandomValues(arr);
+        return Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+      function makeMarker(latlng, isSos) {
+        const color = isSos ? '#EF5350' : '#2563EB';
+        return L.marker(latlng, {
+          icon: L.divIcon({
+            className: '',
+            html: `<div style="background:${color};width:20px;height:20px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 3px ${color},0 2px 8px rgba(0,0,0,0.3);"></div>`,
+            iconSize: [20, 20], iconAnchor: [10, 10],
+          }),
+        });
+      }
 
-    function showError(title, msg) {
-      const div = document.createElement('div');
-      div.id = 'error-screen';
-      div.innerHTML = `<h1>${title}</h1><p>${msg}</p>`;
-      document.body.appendChild(div);
-    }
-
-    function setupUI() {
-        if (!currentDate) currentDate = todayKey();
-      document.querySelectorAll('.tab').forEach((tab) => {
-        tab.addEventListener('click', () => {
-          document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-          tab.classList.add('active');
-          currentMode = tab.dataset.mode;
-
-          if (currentMode === 'live') {
-            els.liveView.classList.add('active');
-            els.historyView.classList.remove('active');
-            clearHistoryLayers();
-            hasCenteredLive = false;
-            subscribeLive();
-          } else {
-            els.liveView.classList.remove('active');
-            els.historyView.classList.add('active');
-            unsubscribeLive();
+      function subscribeLive() {
+        if (liveUnsubscribe) return;
+        liveUnsubscribe = onValue(ref(db, `elders/${ELDER_ID}`), (snap) => {
+          const data = snap.val();
+          if (!data || !data.latitude) {
             if (liveMarker) { liveMarker.remove(); liveMarker = null; }
-            currentSlot = nowSlot();
-            els.timeSlider.value = currentSlot;
-            loadHistory(currentDate);
+            els.statusDot.className = 'status-dot offline';
+            els.statusLabel.textContent = 'Sin señal';
+            els.updatePill.style.display = 'flex';
+            els.updateText.textContent = '—';
+            els.emptyLive.textContent = 'Esperando ubicación del dispositivo…';
+            els.emptyLive.style.display = 'block';
+            return;
+          }
+          const isSos = !!data.sos;
+          const latlng = [data.latitude, data.longitude];
+          if (liveMarker) liveMarker.remove();
+          liveMarker = makeMarker(latlng, isSos).addTo(map);
+          els.statusDot.className = 'status-dot' + (isSos ? ' sos' : '');
+          els.statusLabel.textContent = isSos ? 'Emergencia' : 'En línea';
+          els.batteryPill.style.display = 'flex';
+          els.batteryText.textContent = `${data.battery ?? '?'}%`;
+          els.updatePill.style.display = 'flex';
+          lastLiveUpdate = data.updatedAt || Date.now();
+          els.updateText.textContent = relTime(lastLiveUpdate);
+          els.emptyLive.style.display = 'none';
+          if (!hasCenteredLive || isSos) {
+            map.setView(latlng, 16);
+            hasCenteredLive = true;
           }
         });
-      });
+      }
 
-      els.datePicker.value = currentDate;
-      els.datePicker.max = todayKey();
-      els.datePicker.addEventListener('change', () => {
-        currentDate = els.datePicker.value;
-        loadHistory(currentDate);
-      });
+      function unsubscribeLive() {
+        if (liveUnsubscribe) { liveUnsubscribe(); liveUnsubscribe = null; }
+      }
 
-      els.timeSlider.addEventListener('input', (e) => {
-        currentSlot = parseInt(e.target.value);
-        updateHistoryMarker();
-      });
+      function clearHistoryLayers() {
+        historyLayers.forEach((l) => l.remove());
+        historyLayers = [];
+        if (historyMarker) { historyMarker.remove(); historyMarker = null; }
+      }
 
-      els.btnShare.addEventListener('click', generateShare);
-
-      $('btn-copy').addEventListener('click', async () => {
-        const txt = els.shareUrl.textContent;
-        try { await navigator.clipboard.writeText(txt); }
-        catch {
-          const ta = document.createElement('textarea');
-          ta.value = txt; document.body.appendChild(ta); ta.select();
-          document.execCommand('copy'); document.body.removeChild(ta);
+      async function loadHistory(dateKey) {
+        clearHistoryLayers();
+        els.historyStatus.textContent = 'Cargando…';
+        els.historyStatus.classList.remove('empty');
+        try {
+          const snap = await get(ref(db, `history/${ELDER_ID}/${dateKey}`));
+          historyData = snap.val() || {};
+        } catch (e) {
+          els.historyStatus.textContent = 'Error de conexión';
+          els.historyStatus.classList.add('empty');
+          return;
         }
-        $('btn-copy').textContent = '✓ Copiado';
-        setTimeout(() => ($('btn-copy').textContent = 'Copiar enlace'), 2000);
-      });
-
-      $('btn-close-share').addEventListener('click', () => {
-        els.shareResult.classList.remove('active');
-      });
-
-      els.btnCenter.addEventListener('click', () => {
-        const m = currentMode === 'live' ? liveMarker : historyMarker;
-        if (m) map.setView(m.getLatLng(), 16);
-      });
-    }
-
-    setInterval(() => {
-      if (currentMode === 'live' && lastLiveUpdate) {
-        els.updateText.textContent = relTime(lastLiveUpdate);
-      }
-    }, 30000);
-
-    (async function init() {
-      if (shareToken) {
-        const result = await validateShare();
-        if (!result.ok) { showError('Enlace no válido', result.reason); return; }
-        els.btnShare.style.display = 'none';
-        document.querySelectorAll('.tab').forEach(t => {
-          if (t.dataset.mode === 'history') t.style.display = 'none';
+        const entries = Object.entries(historyData).sort(([a], [b]) => a.localeCompare(b));
+        if (entries.length > 1) {
+          const points = entries.map(([, v]) => [v.lat, v.lng]);
+          historyLayers.push(L.polyline(points, { color: '#2563EB', weight: 3, opacity: 0.5, dashArray: '6,6' }).addTo(map));
+        }
+        entries.forEach(([, v]) => {
+          historyLayers.push(L.circleMarker([v.lat, v.lng], { radius: 3, color: '#2563EB', fillColor: '#2563EB', fillOpacity: 0.5, weight: 1 }).addTo(map));
         });
-        els.shareBanner.textContent = `Enlace compartido · expira en ${result.hoursLeft}h`;
-        els.shareBanner.classList.add('active');
+        if (entries.length) {
+          const last = entries[entries.length - 1][1];
+          map.setView([last.lat, last.lng], 15);
+        } else {
+          map.setView(MAP_CENTER, ZOOM);
+        }
+        updateHistoryMarker();
       }
-      setupUI();
-      subscribeLive();
-    })();
+
+      function updateHistoryMarker() {
+        const timeStr = slotToTime(currentSlot);
+        els.timeLabel.textContent = timeStr;
+        if (historyMarker) { historyMarker.remove(); historyMarker = null; }
+        const point = historyData[slotToKey(currentSlot)];
+        if (point) {
+          historyMarker = makeMarker([point.lat, point.lng], false).addTo(map);
+          els.historyStatus.textContent = `Batería ${point.battery ?? '?'}%`;
+          els.historyStatus.classList.remove('empty');
+          map.panTo([point.lat, point.lng], { animate: true, duration: 0.4 });
+          return;
+        }
+        let found = null;
+        for (let s = currentSlot - 1; s >= 0; s--) {
+          const p = historyData[slotToKey(s)];
+          if (p) { found = { ...p, fromSlot: s }; break; }
+        }
+        if (found) {
+          historyMarker = L.marker([found.lat, found.lng], { opacity: 0.4 }).addTo(map);
+          els.historyStatus.textContent = `Sin datos · último: ${slotToTime(found.fromSlot)}`;
+          els.historyStatus.classList.add('empty');
+          map.panTo([found.lat, found.lng], { animate: true, duration: 0.4 });
+        } else {
+          els.historyStatus.textContent = 'Sin datos a esta hora';
+          els.historyStatus.classList.add('empty');
+        }
+      }
+
+      async function generateShare() {
+        els.btnShare.disabled = true;
+        els.btnShare.textContent = 'Generando…';
+        try {
+          const token = randomToken();
+          const expiresAt = Date.now() + SHARE_HOURS * 3600 * 1000;
+          await set(ref(db, `shares/${token}`), { elderId: ELDER_ID, expiresAt, createdAt: Date.now() });
+          const url = `${location.origin}${location.pathname}?share=${token}`;
+          els.shareUrl.textContent = url;
+          els.shareExpiry.textContent = `Expira: ${new Date(expiresAt).toLocaleString('es-PE')}`;
+          els.shareResult.classList.add('active');
+        } catch (e) {
+          alert('Error al generar el enlace: ' + e.message);
+        } finally {
+          els.btnShare.disabled = false;
+          els.btnShare.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg> Compartir enlace (24h)`;
+        }
+      }
+
+      async function validateShare() {
+        try {
+          const snap = await get(ref(db, `shares/${shareToken}`));
+          const data = snap.val();
+          if (!data) return { ok: false, reason: 'Este enlace ya no existe o fue eliminado.' };
+          if (data.expiresAt < Date.now()) return { ok: false, reason: 'Este enlace ha expirado.' };
+          const hoursLeft = Math.ceil((data.expiresAt - Date.now()) / 3600000);
+          return { ok: true, hoursLeft };
+        } catch (e) {
+          return { ok: false, reason: 'No se pudo verificar el enlace.' };
+        }
+      }
+
+      function showError(title, msg) {
+        const div = document.createElement('div');
+        div.id = 'error-screen';
+        div.style.cssText = 'position:fixed;inset:0;z-index:2000;background:#0F172A;color:white;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:32px;text-align:center;';
+        div.innerHTML = `<h1>${title}</h1><p>${msg}</p>`;
+        document.body.appendChild(div);
+      }
+
+      function setupUI() {
+        if (!currentDate) currentDate = todayKey();
+        document.querySelectorAll('.tab').forEach((tab) => {
+          tab.addEventListener('click', () => {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
+            currentMode = tab.dataset.mode;
+            if (currentMode === 'live') {
+              els.liveView.classList.add('active');
+              els.historyView.classList.remove('active');
+              clearHistoryLayers();
+              hasCenteredLive = false;
+              subscribeLive();
+            } else {
+              els.liveView.classList.remove('active');
+              els.historyView.classList.add('active');
+              unsubscribeLive();
+              if (liveMarker) { liveMarker.remove(); liveMarker = null; }
+              currentSlot = nowSlot();
+              els.timeSlider.value = currentSlot;
+              loadHistory(currentDate);
+            }
+          });
+        });
+        els.datePicker.value = currentDate;
+        els.datePicker.max = todayKey();
+        els.datePicker.addEventListener('change', () => {
+          currentDate = els.datePicker.value;
+          loadHistory(currentDate);
+        });
+        els.timeSlider.addEventListener('input', (e) => {
+          currentSlot = parseInt(e.target.value);
+          updateHistoryMarker();
+        });
+        els.btnShare.addEventListener('click', generateShare);
+        $('btn-copy').addEventListener('click', async () => {
+          const txt = els.shareUrl.textContent;
+          try { await navigator.clipboard.writeText(txt); }
+          catch {
+            const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+          }
+          $('btn-copy').textContent = '✓ Copiado';
+          setTimeout(() => ($('btn-copy').textContent = 'Copiar'), 2000);
+        });
+        $('btn-close-share').addEventListener('click', () => { els.shareResult.classList.remove('active'); });
+        els.btnCenter.addEventListener('click', () => {
+          const m = currentMode === 'live' ? liveMarker : historyMarker;
+          if (m) map.setView(m.getLatLng(), 16);
+        });
+      }
+
+      setInterval(() => {
+        if (currentMode === 'live' && lastLiveUpdate) { els.updateText.textContent = relTime(lastLiveUpdate); }
+      }, 30000);
+
+      (async function init() {
+        if (shareToken) {
+          const result = await validateShare();
+          if (!result.ok) { showError('Enlace no válido', result.reason); return; }
+          els.btnShare.style.display = 'none';
+          document.querySelectorAll('.tab').forEach(t => { if (t.dataset.mode === 'history') t.style.display = 'none'; });
+          els.shareBanner.textContent = `Enlace compartido · expira en ${result.hoursLeft}h`;
+          els.shareBanner.classList.add('active');
+        }
+        setupUI();
+        subscribeLive();
+      })();
+    }
   </script>
 </body>
 </html>
